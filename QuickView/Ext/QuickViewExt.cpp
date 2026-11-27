@@ -7,6 +7,7 @@
 #include "AppContext.h"
 #include "GalleryOverlay.h"
 #include "HelpOverlay.h"
+#include "ImageTypes.h"   // PaintLayer values
 #include "SettingsOverlay.h"
 
 #include <cmath>
@@ -144,7 +145,7 @@ void OnResize(unsigned width, unsigned height) {
 
 void Render(ID2D1DeviceContext *dc, HWND hwnd,
             ID2D1CommandList *bgCommandList,
-            const D2D1_MATRIX_3X2F &bgTransform) {
+            const D2D1_MATRIX_3X2_F &bgTransform) {
     (void)hwnd;
     if (!g_ext.initialized || dc == nullptr) return;
 

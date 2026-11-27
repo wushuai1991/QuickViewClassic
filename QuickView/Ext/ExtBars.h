@@ -30,7 +30,7 @@ struct BarButton {
 // Per-frame inputs supplied by the core hook (background capture for glass).
 struct BarFrameInput {
     ID2D1CommandList* bgCommandList = nullptr;
-    D2D1_MATRIX_3X2F bgTransform = D2D1::Matrix3x2F::Identity();
+    D2D1_MATRIX_3X2_F bgTransform = D2D1::Matrix3x2F::Identity();
 };
 
 class TopBar {

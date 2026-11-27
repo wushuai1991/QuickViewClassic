@@ -38,7 +38,7 @@ void OnResize(unsigned width, unsigned height);
 // Draws both bars onto the static UI layer surface.
 void Render(ID2D1DeviceContext* dc, HWND hwnd,
             ID2D1CommandList* bgCommandList,
-            const D2D1_MATRIX_3X2F& bgTransform);
+            const D2D1_MATRIX_3X2_F& bgTransform);
 
 // Returns true when hover/reveal state changed and a static repaint is needed.
 bool OnMouseMove(float x, float y);
