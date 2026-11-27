@@ -124,7 +124,9 @@ public:
     static constexpr float HUD_HEIGHT = 560.0f;
     static constexpr float LABEL_COLUMN_WIDTH = 280.0f;
     static constexpr float SIDEBAR_WIDTH = 175.0f;
-    static constexpr float SIDEBAR_TAB_STEP = 45.0f;
+    // [EXT] 45 -> 43 so the 11th tab (Extensions) still clears the keyboard
+    // hint block pinned to the sidebar bottom (50 + 11 * 43 = 523 < 524).
+    static constexpr float SIDEBAR_TAB_STEP = 43.0f;
     static constexpr float ITEM_HEIGHT = 36.0f;
     static constexpr float CONTROL_INSET_Y = 4.0f;
     static constexpr float PADDING = 16.0f;

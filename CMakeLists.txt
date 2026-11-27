@@ -140,6 +140,14 @@ set(QUICKVIEW_SOURCES
 )
 
 # ============================================================================
+# [EXT] Optional UI extension layer (top bar + status bar).
+# Self-contained in QuickView/Ext - see QuickView/Ext/ExtSources.cmake.
+# Remove these two lines (and the folder) to drop the feature entirely.
+# ============================================================================
+include(QuickView/Ext/ExtSources.cmake)
+list(APPEND QUICKVIEW_SOURCES ${QUICKVIEW_EXT_SOURCES})
+
+# ============================================================================
 # Executable Target
 # ============================================================================
 add_subdirectory(third_party/unrar-mini)

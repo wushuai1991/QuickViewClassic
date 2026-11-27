@@ -1,0 +1,151 @@
+name: Build CI
+
+# Compile + package on every commit, without touching the upstream release
+# pipeline (build-release.yml still owns tags / wording of the release).
+#
+# Delete this file to disable continuous builds again.
+
+on:
+  push:
+    branches: [main, dev]
+  workflow_dispatch: # Allow manual trigger
+
+permissions:
+  contents: read
+  actions: write # required to purge stale artifacts of previous commits
+
+# One build per branch; a newer push cancels the in-flight run.
+concurrency:
+  group: build-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-archives
+
+jobs:
+  build-x64:
+    name: Build & Pack (x64)
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Setup Ninja
+        uses: seanmiddleditch/gha-setup-ninja@master
+
+      # Same cache key prefix as the release workflow so both jobs share the
+      # prebuilt dependency archives.
+      - name: Restore vcpkg Cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            out/build/Release-LTO/vcpkg_installed
+            ${{ github.workspace }}/third_party/vcpkg/installed
+            ${{ github.workspace }}/vcpkg-archives
+          key: vcpkg-x64-${{ hashFiles('vcpkg.json') }}
+          restore-keys: |
+            vcpkg-x64-
+
+      - name: Bootstrap vcpkg
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "${{ env.VCPKG_DEFAULT_BINARY_CACHE }}"
+          cd third_party/vcpkg
+          if (-not (Test-Path "vcpkg.exe")) {
+            ./bootstrap-vcpkg.bat
+          }
+
+      - name: Configure CMake
+        run: cmake --preset Release-LTO -DVCPKG_MANIFEST_INSTALL=ON
+
+      - name: Build Project
+        run: cmake --build --preset Release-LTO
+
+      - name: Package Portable Build
+        shell: pwsh
+        run: |
+          $buildDir = "${{ github.workspace }}/out/build/Release-LTO"
+          $exePath = "$buildDir/QuickView.exe"
+          if (-not (Test-Path $exePath)) { Write-Error "EXE not found at $exePath"; exit 1 }
+
+          $rawVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($exePath).ProductVersion
+          $version = ($rawVersion -replace '^v', '').Trim()
+          if ([string]::IsNullOrWhiteSpace($version)) { $version = "0.0.0" }
+
+          $shortSha = "${{ github.sha }}".Substring(0, 7)
+          echo "QV_VERSION=$version" >> $env:GITHUB_ENV
+          echo "QV_SHA=$shortSha" >> $env:GITHUB_ENV
+
+          New-Item -ItemType Directory -Force "Release/ci" | Out-Null
+
+          # Portable single-file build
+          $zipName = "QuickView_v${version}_x64_${shortSha}.zip"
+          Compress-Archive -Path $exePath -DestinationPath "Release/ci/$zipName" -Force
+
+          # Standalone super-resolution plugin (only when it was built)
+          $pluginDir = "$buildDir/plugins/sr/sr_ncnn_vulkan"
+          if (Test-Path "$pluginDir/sr_ncnn_vulkan.qvx") {
+            Compress-Archive -Path "$pluginDir/*" -DestinationPath "Release/ci/sr_ncnn_vulkan_x64_${shortSha}.zip" -Force
+          } else {
+            Write-Warning "[CI] sr_ncnn_vulkan.qvx not found, skipping plugin package"
+          }
+
+          # Installer (Inno Setup ships with the runner image; guarded for safety)
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (Test-Path $iscc) {
+            & $iscc /DMyAppVersion=$version /DAppArch=x64 `
+              /DOutputName="QuickView_Installer_v${version}_x64_${shortSha}" `
+              /DExePath="$exePath" /O"Release\ci" installer\QuickView.iss
+            if ($LASTEXITCODE -ne 0) { Write-Warning "[CI] Inno Setup failed with exit code $LASTEXITCODE" }
+          } else {
+            Write-Warning "[CI] ISCC.exe not found, skipping installer"
+          }
+
+          Write-Host "[CI] Staged artifacts:"
+          Get-ChildItem "Release/ci" | Format-Table Name, Length
+
+      # Stable name + overwrite so re-runs replace instead of stack up.
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuickView-CI-x64
+          path: Release/ci/*
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+      # Keep exactly one build: delete every artifact of this name that belongs
+      # to an older run. Release artifacts (QuickView-Staging-* etc.) are left
+      # untouched, they are matched by name prefix only.
+      - name: Purge older CI artifacts
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $repo = "${{ github.repository }}"
+          $runId = "${{ github.run_id }}"
+
+          $rows = gh api "repos/$repo/actions/artifacts?per_page=100" --paginate `
+                    --jq '.artifacts[] | [.id, .name, .workflow_run.id] | @tsv'
+          if (-not $rows) { Write-Host "[CI] No artifacts to inspect."; exit 0 }
+
+          $deleted = 0
+          foreach ($line in ($rows -split "`n")) {
+            if ([string]::IsNullOrWhiteSpace($line)) { continue }
+            $parts = $line -split "`t"
+            if ($parts.Count -lt 3) { continue }
+            $id = $parts[0]; $name = $parts[1]; $wfr = $parts[2]
+
+            if ($name -notlike "QuickView-CI-*") { continue }
+            if ("$wfr" -eq "$runId") { continue }
+
+            Write-Host "[CI] Deleting stale artifact '$name' (id=$id, run=$wfr)"
+            gh api -X DELETE "repos/$repo/actions/artifacts/$id" | Out-Null
+            if ($LASTEXITCODE -eq 0) { $deleted++ }
+          }
+          Write-Host "[CI] Purged $deleted stale artifact(s); kept run $runId."

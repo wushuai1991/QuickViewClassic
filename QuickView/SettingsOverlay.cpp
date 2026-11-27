@@ -28,6 +28,7 @@
 #include "GeekWidgets.h"
 #include "AiActionTypes.h"
 #include "AiActionManager.h" 
+#include "Ext/ExtSettings.h" // [EXT] Extensions page (top bar + status bar)
 
 // Windows headers
 #pragma comment(lib, "version.lib")
@@ -5669,7 +5670,7 @@ void SettingsOverlay::BuildMenu() {
         m_borderStrokeOption = (g_config.GlassVectorStrokeWeightIndex == 1) ? 1 : 2; // 1=Fine, 2=Standard
     }
 
-    m_tabs.reserve(10);
+    m_tabs.reserve(12);
 
     // --- 1. General ---
     SettingsTab tabGeneral;
@@ -5721,6 +5722,16 @@ void SettingsOverlay::BuildMenu() {
     SettingsTab tabAdvanced;
     BuildAdvancedTab(tabAdvanced);
     m_tabs.push_back(std::move(tabAdvanced));
+
+    // --- [EXT] Extensions (top bar / status bar) ---
+    // Page content lives in QuickView/Ext so this stays a single call site.
+    {
+        SettingsTab tabExt;
+        QuickView::Ext::BuildSettingsTab(tabExt);
+        if (!tabExt.items.empty()) {
+            m_tabs.push_back(std::move(tabExt));
+        }
+    }
 
     // --- 10. About ---
     SettingsTab tabAbout;

@@ -20,6 +20,7 @@
 #include "GeekWidgets.h"
 #include "ThemePalette.h"
 #include "SystemInfo.h"
+#include "Ext/QuickViewExt.h"   // [EXT] optional top bar + status bar layer
 #include <functional> // For std::hash
 
 namespace {
@@ -713,6 +714,7 @@ void UIRenderer::OnResize(UINT width, UINT height) {
     }
     
     g_toolbar.UpdateLayout((float)width, (float)height);
+    QuickView::Ext::OnResize(width, height); // [EXT]
     
     MarkStaticDirty();
     MarkDynamicDirty();
@@ -938,6 +940,11 @@ void UIRenderer::RenderStaticLayer(ID2D1DeviceContext* dc, HWND hwnd) {
         QuickView::UI::AiActionOverlay::Instance().Render(dc, (float)m_width, (float)m_height);
     }
     
+    // [EXT] Optional top bar + status bar (floating overlays; never resize the viewport)
+    QuickView::Ext::Render(dc, hwnd, m_bgCommandList.Get(),
+                           m_compEngine ? m_compEngine->GetScreenTransform()
+                                        : D2D1::Matrix3x2F::Identity());
+
     // [Topmost Guarantee] Window Controls strictly drawn at the very end of Static Layer
     DrawWindowControls(dc, hwnd);
     DrawWin10WindowBorder(dc, hwnd);

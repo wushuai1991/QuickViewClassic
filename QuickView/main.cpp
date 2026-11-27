@@ -20,6 +20,7 @@ static constexpr const char* CURRENT_MODULE = "Main";
 #include "WebContentKinds.h"
 #include "WebViewThumbService.h"
 #include "AppContext.h"
+#include "Ext/QuickViewExt.h"   // [EXT] optional top bar + status bar layer
 #include "CompareController.h"
 #include "DialogController.h"
 #include "StringUtils.h"
@@ -10513,6 +10514,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, [[maybe_unused]] LPWSTR lpCm
     g_uiRenderer = std::make_unique<UIRenderer>();
     g_uiRenderer->Initialize(g_compEngine, g_renderEngine->GetDWriteFactory());
     g_uiRenderer->SetUIScale(g_uiScale);
+
+    // [EXT] Optional top bar + status bar (config lives in [QuickViewExt] of QuickView.ini)
+    QuickView::Ext::Initialize(hwnd);
     
     // Init Gallery / Deferred Hydration
     if (!g_isBootingWithImage) {
@@ -14606,6 +14610,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) 
     }
 
     case WM_TIMER: {
+        if (QuickView::Ext::OnTimer(wParam)) return 0; // [EXT]
         if (wParam == IDT_SLIDESHOW) {
             if (g_slideshowState.IsActive && g_slideshowState.IsPlaying) {
                 if (CheckUnsavedChanges(hwnd, QuickView::PendingAction::NavigateNext)) {
@@ -15383,6 +15388,10 @@ case WM_DESTROY: {
      // Mouse Interaction
      case WM_MOUSEMOVE: {
           POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+          // [EXT] Hover reveal / button highlight for the optional top bar + status bar.
+          if (QuickView::Ext::OnMouseMove((float)pt.x, (float)pt.y)) {
+              RequestRepaint(PaintLayer::Static);
+          }
           if (g_viewPan.IsActive()) {
               g_currentCursor = LoadCursor(nullptr, IDC_SIZEALL);
               g_viewPan.UpdateCursor(pt);
@@ -16906,6 +16915,9 @@ SKIP_EDGE_NAV:;
             SetCapture(hwnd);
             return 0;
         }
+
+        // [EXT] Optional top bar buttons swallow the click so it cannot start a window drag.
+        if (QuickView::Ext::OnLButtonDown((float)pt.x, (float)pt.y, hwnd)) return 0;
         
         // 1. Settings / Update Toast
         bool wasSettingsVisible = g_settingsOverlay.IsVisible();
